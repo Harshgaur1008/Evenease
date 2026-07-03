@@ -1,0 +1,95 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile records containing names, roles, and auth fields.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Matching Firebase Auth UID"
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name"
+        },
+        "email": {
+          "type": "string",
+          "description": "User email address"
+        },
+        "role": {
+          "type": "string",
+          "description": "Authorization level within the app",
+          "enum": ["organizer", "attendee"]
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Registration Date string value"
+        }
+      },
+      "required": ["id", "name", "email", "role"]
+    },
+    "Event": {
+      "title": "Event",
+      "description": "Scheduled events hosted by organizers with subscription tracking.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Event unique identifier"
+        },
+        "title": {
+          "type": "string",
+          "description": "Main heading"
+        },
+        "description": {
+          "type": "string",
+          "description": "Long summary information"
+        },
+        "date": {
+          "type": "string",
+          "description": "ISO date parameter or local string representation"
+        },
+        "location": {
+          "type": "string",
+          "description": "Event location details"
+        },
+        "category": {
+          "type": "string",
+          "description": "Grouping metrics like Tech or Music"
+        },
+        "capacity": {
+          "type": "integer",
+          "description": "Maximum reservation cap"
+        },
+        "organizerId": {
+          "type": "string",
+          "description": "User ID of event host creator"
+        },
+        "attendees": {
+          "type": "array",
+          "description": "Array of subscriber user IDs"
+        },
+        "image": {
+          "type": "string",
+          "description": "Visual visual thumbnail reference URL"
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Creation timestamp value"
+        }
+      },
+      "required": ["id", "title", "description", "date", "location", "category", "organizerId", "attendees"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "Collection of unique developer and customer access identities."
+    },
+    "/events/{eventId}": {
+      "schema": "Event",
+      "description": "Collection of organized public meetups and live RSVPs."
+    }
+  }
+}

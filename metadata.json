@@ -1,0 +1,6 @@
+{
+  "name": "EventEase",
+  "description": "An AI-powered Event Management Platform where organizers can create and manage events and attendees can discover, register, and participate in events.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,96 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // 1. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+    
+    // Reusable Security Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    
+    function incoming() {
+      return request.resource.data;
+    }
+    
+    function existing() {
+      return resource.data;
+    }
+    
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    
+    // User Profile Schema Validation Helper
+    function isValidUser(user) {
+      return user.id is string && user.id == request.auth.uid
+          && user.name is string && user.name.size() >= 1 && user.name.size() <= 100
+          && user.email is string && user.email.size() >= 3 && user.email.size() <= 100
+          && user.role is string && (user.role == 'organizer' || user.role == 'attendee');
+    }
+
+    // Match User Profiles Collection
+    match /users/{userId} {
+      allow get: if isSignedIn() && (request.auth.uid == userId || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "organizer");
+      allow list: if isSignedIn() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "organizer";
+      allow create: if isSignedIn() && request.auth.uid == userId && isValidUser(incoming());
+      allow update: if isSignedIn() && request.auth.uid == userId && isValidUser(incoming()) && incoming().role == existing().role;
+      allow delete: if false;
+    }
+
+    // Event Document Schema Validation Helper
+    function isValidEvent(evt) {
+      return evt.id is string
+          && evt.title is string && evt.title.size() >= 1 && evt.title.size() <= 150
+          && evt.description is string && evt.description.size() >= 0 && evt.description.size() <= 5000
+          && evt.location is string && evt.location.size() >= 1
+          && evt.category is string && evt.category.size() >= 1
+          && evt.organizerId is string
+          && evt.attendees is list && evt.attendees.size() <= 1000
+          && (!evt.keys().hasAll(['eventType']) || evt.eventType == 'online' || evt.eventType == 'offline')
+          && (!evt.keys().hasAll(['status']) || evt.status == 'draft' || evt.status == 'published' || evt.status == 'completed' || evt.status == 'cancelled')
+          && (!evt.keys().hasAll(['maxAttendees']) || evt.maxAttendees is int)
+          && (!evt.keys().hasAll(['ticketPrice']) || evt.ticketPrice is number)
+          && (!evt.keys().hasAll(['startDate']) || evt.startDate is string)
+          && (!evt.keys().hasAll(['endDate']) || evt.endDate is string)
+          && (!evt.keys().hasAll(['bannerImage']) || evt.bannerImage is string);
+    }
+
+    // Match Events Collection
+    match /events/{eventId} {
+      allow get, list: if true;
+      allow create: if isSignedIn() 
+                    && (
+                      (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'organizer' && incoming().organizerId == request.auth.uid)
+                      ||
+                      (incoming().organizerId == 'system' || incoming().organizerId == 'ai' || incoming().organizerName == 'AI Rec Systems')
+                    )
+                    && isValidEvent(incoming());
+      
+      allow update: if isSignedIn() && (
+        // Action Branch 1: Organizer edits details of their own event
+        (existing().organizerId == request.auth.uid && incoming().organizerId == request.auth.uid && isValidEvent(incoming()))
+        ||
+        // Action Branch 2: Attendee subscribes (RSVP joins or leaves)
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['attendees'])
+          && (
+            // Joining: adding only their own UID to attendees
+            (incoming().attendees.size() == existing().attendees.size() + 1 && incoming().attendees.hasAll([request.auth.uid]))
+            ||
+            // Leaving: removing only their own UID from attendees
+            (incoming().attendees.size() == existing().attendees.size() - 1 && !incoming().attendees.hasAny([request.auth.uid]))
+          )
+          // Validate total limits compared to capacity & maxAttendees bounds
+          && (!existing().keys().hasAll(['capacity']) || existing().capacity == null || incoming().attendees.size() <= existing().capacity)
+          && (!existing().keys().hasAll(['maxAttendees']) || existing().maxAttendees == null || incoming().attendees.size() <= existing().maxAttendees)
+        )
+      );
+      
+      allow delete: if isSignedIn() && existing().organizerId == request.auth.uid;
+    }
+  }
+}
